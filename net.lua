@@ -29,7 +29,7 @@ local function copy_redirect_headers(headers, from_url, to_url)
     return out
 end
 
-local function do_request(req_url, method, headers, source, sink, redirects)
+local function do_request(req_url, method, headers, source, sink_table, redirects)
     redirects = redirects or 0
     assert(redirects <= 5, "too many redirects")
 
@@ -44,7 +44,7 @@ local function do_request(req_url, method, headers, source, sink, redirects)
             method = method,
             headers = headers,
             source = source,
-            sink = sink,
+            sink = ltn12.sink.table(sink_table),
         })
     end)
     socketutil:reset_timeout()
@@ -56,10 +56,10 @@ local function do_request(req_url, method, headers, source, sink, redirects)
     then
         local next_url = url_mod.absolute(req_url, response_headers.location)
         local next_headers = copy_redirect_headers(headers, req_url, next_url)
-        -- A redirected request is issued as GET. This is appropriate for the
-        -- GET-based download/search calls used by BookFetch and avoids replaying
-        -- an already-consumed POST body.
-        return do_request(next_url, "GET", next_headers, nil, sink, redirects + 1)
+        -- Drop any body returned with the redirect before collecting the final response.
+        for i = #sink_table, 1, -1 do sink_table[i] = nil end
+        -- POST redirects are followed as GET, matching common 301/302/303 behavior.
+        return do_request(next_url, "GET", next_headers, nil, sink_table, redirects + 1)
     end
 
     return code, response_headers
@@ -69,7 +69,7 @@ function Net.get(req_url, extra_headers)
     local out = {}
     local headers = {}
     for k, v in pairs(extra_headers or {}) do headers[k] = v end
-    local code, response_headers = do_request(req_url, "GET", headers, nil, ltn12.sink.table(out))
+    local code, response_headers = do_request(req_url, "GET", headers, nil, out)
     assert(code == 200, "request failed (" .. tostring(code) .. ")")
     return table.concat(out), response_headers
 end
@@ -96,7 +96,7 @@ function Net.postForm(req_url, params, extra_headers)
 
     local out = {}
     local code, response_headers = do_request(
-        req_url, "POST", headers, ltn12.source.string(body), ltn12.sink.table(out)
+        req_url, "POST", headers, ltn12.source.string(body), out
     )
     assert(code == 200, "POST failed (" .. tostring(code) .. ")")
     return table.concat(out), response_headers
@@ -115,7 +115,7 @@ function Net.download(req_url, path, progress)
             "GET",
             { Range = "bytes=" .. have .. "-" .. (have + CHUNK - 1) },
             nil,
-            ltn12.sink.table(out)
+            out
         )
         local data = table.concat(out)
 
