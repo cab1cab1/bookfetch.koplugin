@@ -362,7 +362,7 @@ function Plugin:showRepoUrlDialog()
     dialog = InputDialog:new({
         title = _("Extension Repository index.json URL"),
         input = G_reader_settings:readSetting("bookfetch_ext_repo") or "",
-        input_hint = "https://githubusercontent.com/<user>/<repo>/main/index.json",
+        input_hint = "https://raw.githubusercontent.com/<user>/<repo>/main/index.json",
         buttons = {
             {
                 {
