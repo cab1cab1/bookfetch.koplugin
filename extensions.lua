@@ -5,6 +5,8 @@ local url = require("socket.url")
 local util = require("util")
 local Net = require("net")
 
+local DEFAULT_REPO_URL = "https://raw.githubusercontent.com/cab1cab1/bookfetch-extensions/main/index.json"
+
 local Extensions = {
     loaded = {},
 }
@@ -83,8 +85,10 @@ function Extensions.reload()
 end
 
 function Extensions.fetchRepo()
-    local repo_url = G_reader_settings:readSetting("bookfetch_ext_repo") or ""
-    assert(repo_url ~= "", "No extension repository URL set. Open BookFetch → Settings → Extension repo URL.")
+    local repo_url = G_reader_settings:readSetting("bookfetch_ext_repo")
+    if not repo_url or repo_url == "" then
+        repo_url = DEFAULT_REPO_URL
+    end
 
     local raw = Net.get(repo_url)
     local list = json.decode(raw)
